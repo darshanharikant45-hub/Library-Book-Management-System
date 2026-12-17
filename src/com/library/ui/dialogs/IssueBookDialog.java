@@ -42,7 +42,7 @@ public class IssueBookDialog extends JDialog {
         this.service = service;
 
         setUndecorated(true);
-        setBackground(new Color(0, 0, 0, 0));
+        setBackground(new Color(18, 26, 52));
         setSize(480, 405);
         setLocationRelativeTo(owner);
 
@@ -52,7 +52,9 @@ public class IssueBookDialog extends JDialog {
 
     private void buildUI(Book preselected) {
         GlassPanel root = new GlassPanel(new BorderLayout(0, 16), 24);
-        root.setGlassTint(new Color(24, 34, 66, 242), new Color(15, 22, 44, 245));
+        root.setOpaque(true);
+        root.setBackground(new Color(18, 26, 52));
+        root.setGlassTint(new Color(24, 34, 66), new Color(15, 22, 44));
         root.setAccentBorderGlow(Theme.ACCENT_SUCCESS);
         root.setShadowSize(0);
         root.setBorder(BorderFactory.createEmptyBorder(24, 26, 24, 26));
