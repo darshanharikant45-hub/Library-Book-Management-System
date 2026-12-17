@@ -141,7 +141,7 @@ public class CirculationPanel extends JPanel {
     }
 
     private void styleTable(JTable t) {
-        StatusPillRenderer.styleTable(t, 6, CirculationPanel::loanStatusColor);
+        StatusPillRenderer.styleTable(t, 1, 6, CirculationPanel::loanStatusColor);
 
         t.getColumnModel().getColumn(0).setPreferredWidth(80);
         t.getColumnModel().getColumn(1).setPreferredWidth(220);

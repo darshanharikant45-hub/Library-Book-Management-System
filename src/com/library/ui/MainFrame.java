@@ -35,6 +35,8 @@ import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.RoundRectangle2D;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Main application window with frameless rounded corners, animated glassmorphism
@@ -118,7 +120,7 @@ public class MainFrame extends JFrame {
                 service,
                 this::openAddBookDialog,
                 this::openEditBookDialog,
-                this::handleDeleteBook,
+                this::handleDeleteBooks,
                 this::openIssueBookDialog);
 
         circulationPanel = new CirculationPanel(
@@ -334,10 +336,16 @@ public class MainFrame extends JFrame {
         }
     }
 
-    private void handleDeleteBook(Book book) {
+    private void handleDeleteBooks(List<Book> books) {
+        if (books == null || books.isEmpty()) {
+            return;
+        }
+        String prompt = books.size() == 1
+                ? "Delete \"" + books.get(0).getTitle() + "\" (" + books.get(0).getId() + ") from the catalog?"
+                : "Delete " + books.size() + " selected books from the catalog?";
         int choice = JOptionPane.showConfirmDialog(
                 this,
-                "Delete \"" + book.getTitle() + "\" (" + book.getId() + ") from the catalog?",
+                prompt,
                 "Confirm Delete",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);
@@ -345,9 +353,17 @@ public class MainFrame extends JFrame {
             return;
         }
         try {
-            service.deleteBook(book.getId());
+            List<String> ids = new ArrayList<>(books.size());
+            for (Book book : books) {
+                ids.add(book.getId());
+            }
+            int removed = service.deleteBooks(ids);
+            catalogPanel.clearCheckedSelection();
             refreshAll();
-            ToastNotification.show(getLayeredPane(), "Book removed from catalog", false);
+            String msg = removed == 1
+                    ? "Book removed from catalog"
+                    : removed + " books removed from catalog";
+            ToastNotification.show(getLayeredPane(), msg, false);
         } catch (Exception ex) {
             ToastNotification.show(getLayeredPane(), ex.getMessage(), true);
         }

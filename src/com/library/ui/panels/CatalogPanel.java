@@ -18,18 +18,31 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.table.AbstractTableModel;
+import javax.swing.table.JTableHeader;
+import javax.swing.table.TableCellRenderer;
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.GeneralPath;
+import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -40,12 +53,13 @@ public class CatalogPanel extends JPanel {
     private final LibraryService service;
     private final Runnable onAddBook;
     private final Consumer<Book> onEditBook;
-    private final Consumer<Book> onDeleteBook;
+    private final Consumer<List<Book>> onDeleteBooks;
     private final Consumer<Book> onIssueBook;
 
     private GlassTextField searchField;
     private GlassComboBox<String> categoryBox;
     private GlassComboBox<String> availabilityBox;
+    private GlassButton selectAllBtn;
     private JTable table;
     private BookTableModel tableModel;
     private JLabel countLabel;
@@ -58,12 +72,12 @@ public class CatalogPanel extends JPanel {
             LibraryService service,
             Runnable onAddBook,
             Consumer<Book> onEditBook,
-            Consumer<Book> onDeleteBook,
+            Consumer<List<Book>> onDeleteBooks,
             Consumer<Book> onIssueBook) {
         this.service = service;
         this.onAddBook = onAddBook;
         this.onEditBook = onEditBook;
-        this.onDeleteBook = onDeleteBook;
+        this.onDeleteBooks = onDeleteBooks;
         this.onIssueBook = onIssueBook;
 
         setOpaque(false);
@@ -109,7 +123,12 @@ public class CatalogPanel extends JPanel {
         deleteBtn = new GlassButton("Delete",
                 new VectorIcon(VectorIcon.Type.TRASH, 15, Theme.TEXT_PRIMARY),
                 GlassButton.Variant.DANGER);
-        deleteBtn.addActionListener(e -> getSelectedBook().ifPresent(onDeleteBook));
+        deleteBtn.addActionListener(e -> {
+            List<Book> targets = getTargetBooksForDelete();
+            if (!targets.isEmpty()) {
+                onDeleteBooks.accept(targets);
+            }
+        });
 
         GlassButton addBtn = new GlassButton("Add Book",
                 new VectorIcon(VectorIcon.Type.PLUS, 15, Theme.TEXT_PRIMARY),
@@ -154,8 +173,13 @@ public class CatalogPanel extends JPanel {
         availabilityBox.setPreferredSize(new Dimension(145, 38));
         availabilityBox.addActionListener(e -> applyFilter());
 
+        selectAllBtn = new GlassButton("Select All", GlassButton.Variant.SECONDARY);
+        selectAllBtn.setPreferredSize(new Dimension(112, 38));
+        selectAllBtn.addActionListener(e -> toggleSelectAllVisible());
+
         dropdowns.add(categoryBox);
         dropdowns.add(availabilityBox);
+        dropdowns.add(selectAllBtn);
 
         filterBar.add(searchField, BorderLayout.CENTER);
         filterBar.add(dropdowns, BorderLayout.EAST);
@@ -170,8 +194,24 @@ public class CatalogPanel extends JPanel {
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2) {
+                int row = table.rowAtPoint(e.getPoint());
+                int col = table.columnAtPoint(e.getPoint());
+                if (row >= 0 && col == 0) {
+                    tableModel.toggleChecked(row);
+                    updateActionStates();
+                    return;
+                }
+                if (e.getClickCount() == 2 && row >= 0) {
                     getSelectedBook().ifPresent(onEditBook);
+                }
+            }
+        });
+        JTableHeader tableHeader = table.getTableHeader();
+        tableHeader.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (table.columnAtPoint(e.getPoint()) == 0) {
+                    toggleSelectAllVisible();
                 }
             }
         });
@@ -190,19 +230,31 @@ public class CatalogPanel extends JPanel {
     }
 
     private void styleTable(JTable t) {
-        StatusPillRenderer.styleTable(t, 6, CatalogPanel::statusColor);
+        StatusPillRenderer.styleTable(t, 2, 7, CatalogPanel::statusColor);
+        t.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+        CheckBoxRenderer checkRenderer = new CheckBoxRenderer(() -> tableModel.areAllVisibleChecked());
+        t.getColumnModel().getColumn(0).setCellRenderer(checkRenderer);
+        t.getColumnModel().getColumn(0).setHeaderRenderer(checkRenderer);
+        t.getColumnModel().getColumn(0).setMinWidth(40);
+        t.getColumnModel().getColumn(0).setMaxWidth(44);
+        t.getColumnModel().getColumn(0).setPreferredWidth(42);
 
-        t.getColumnModel().getColumn(0).setPreferredWidth(85);
-        t.getColumnModel().getColumn(1).setPreferredWidth(230);
-        t.getColumnModel().getColumn(2).setPreferredWidth(155);
-        t.getColumnModel().getColumn(3).setPreferredWidth(105);
-        t.getColumnModel().getColumn(4).setPreferredWidth(75);
-        t.getColumnModel().getColumn(5).setPreferredWidth(80);
-        t.getColumnModel().getColumn(6).setPreferredWidth(115);
+        t.getColumnModel().getColumn(1).setPreferredWidth(85);
+        t.getColumnModel().getColumn(2).setPreferredWidth(220);
+        t.getColumnModel().getColumn(3).setPreferredWidth(150);
+        t.getColumnModel().getColumn(4).setPreferredWidth(105);
+        t.getColumnModel().getColumn(5).setPreferredWidth(75);
+        t.getColumnModel().getColumn(6).setPreferredWidth(80);
+        t.getColumnModel().getColumn(7).setPreferredWidth(115);
     }
 
     public void refresh() {
         applyFilter();
+    }
+
+    public void clearCheckedSelection() {
+        tableModel.clearChecked();
+        updateActionStates();
     }
 
     private void applyFilter() {
@@ -210,12 +262,27 @@ public class CatalogPanel extends JPanel {
         String cat = (String) categoryBox.getSelectedItem();
         String avail = (String) availabilityBox.getSelectedItem();
         List<Book> filtered = service.searchBooks(q, cat, avail);
-        tableModel.setBooks(filtered);
+        tableModel.setBooks(filtered, service.getAllBooks());
         countLabel.setText("Showing " + filtered.size() + " of " + service.getTotalTitles() + " titles");
         updateActionStates();
     }
 
+    private void toggleSelectAllVisible() {
+        if (tableModel.getRowCount() == 0) {
+            return;
+        }
+        if (tableModel.areAllVisibleChecked()) {
+            tableModel.uncheckVisible();
+        } else {
+            tableModel.checkAllVisible();
+        }
+        updateActionStates();
+    }
+
     private Optional<Book> getSelectedBook() {
+        if (table.getSelectedRowCount() != 1) {
+            return Optional.empty();
+        }
         int row = table.getSelectedRow();
         if (row < 0 || row >= tableModel.getRowCount()) {
             return Optional.empty();
@@ -223,12 +290,41 @@ public class CatalogPanel extends JPanel {
         return Optional.of(tableModel.getBookAt(row));
     }
 
+    private List<Book> getTargetBooksForDelete() {
+        Set<String> checkedIds = tableModel.getCheckedBookIds();
+        if (!checkedIds.isEmpty()) {
+            List<Book> checked = new ArrayList<>();
+            for (String id : checkedIds) {
+                service.findBookById(id).ifPresent(checked::add);
+            }
+            return checked;
+        }
+        List<Book> selected = new ArrayList<>();
+        for (int row : table.getSelectedRows()) {
+            if (row >= 0 && row < tableModel.getRowCount()) {
+                selected.add(tableModel.getBookAt(row));
+            }
+        }
+        return selected;
+    }
+
     private void updateActionStates() {
-        Optional<Book> selected = getSelectedBook();
-        boolean hasSelection = selected.isPresent();
-        editBtn.setEnabled(hasSelection);
-        deleteBtn.setEnabled(hasSelection);
-        issueBtn.setEnabled(hasSelection && selected.get().isAvailable());
+        int checkedCount = tableModel.getCheckedBookIds().size();
+        int selectedRowCount = table.getSelectedRowCount();
+        boolean multiCheckedOrSelected = checkedCount > 1 || selectedRowCount > 1;
+        Optional<Book> single = multiCheckedOrSelected ? Optional.empty() : getSelectedBook();
+
+        editBtn.setEnabled(single.isPresent());
+        issueBtn.setEnabled(single.isPresent() && single.get().isAvailable());
+
+        int deleteCount = checkedCount > 0 ? checkedCount : selectedRowCount;
+        deleteBtn.setEnabled(deleteCount > 0);
+        deleteBtn.setText(deleteCount > 1 ? "Delete (" + deleteCount + ")" : "Delete");
+
+        boolean hasVisible = tableModel.getRowCount() > 0;
+        selectAllBtn.setEnabled(hasVisible);
+        selectAllBtn.setText(hasVisible && tableModel.areAllVisibleChecked() ? "Clear All" : "Select All");
+        table.getTableHeader().repaint();
     }
 
     private static Color statusColor(String status) {
@@ -241,15 +337,118 @@ public class CatalogPanel extends JPanel {
         return Theme.ACCENT_DANGER;
     }
 
+    private static class CheckBoxRenderer extends JLabel implements TableCellRenderer {
+        private final java.util.function.BooleanSupplier headerChecked;
+        private boolean checked;
+
+        CheckBoxRenderer(java.util.function.BooleanSupplier headerChecked) {
+            this.headerChecked = headerChecked;
+            setHorizontalAlignment(SwingConstants.CENTER);
+            setOpaque(true);
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(
+                JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
+            if (row < 0) {
+                checked = headerChecked.getAsBoolean();
+                setBackground(new Color(0, 0, 0, 0));
+                return this;
+            }
+            checked = Boolean.TRUE.equals(value);
+            setBackground(isSelected ? new Color(56, 189, 248, 52) : new Color(0, 0, 0, 0));
+            return this;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            int boxSize = 16;
+            int x = (getWidth() - boxSize) / 2;
+            int y = (getHeight() - boxSize) / 2;
+            RoundRectangle2D.Float box = new RoundRectangle2D.Float(x, y, boxSize, boxSize, 5, 5);
+
+            if (checked) {
+                g2.setColor(Theme.ACCENT_PRIMARY);
+                g2.fill(box);
+                g2.setColor(Color.WHITE);
+                g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                GeneralPath check = new GeneralPath();
+                check.moveTo(x + 3.8f, y + 8.2f);
+                check.lineTo(x + 6.8f, y + 11.4f);
+                check.lineTo(x + 12.2f, y + 4.8f);
+                g2.draw(check);
+            } else {
+                g2.setColor(new Color(255, 255, 255, 20));
+                g2.fill(box);
+                g2.setColor(new Color(255, 255, 255, 95));
+                g2.setStroke(new BasicStroke(1.2f));
+                g2.draw(box);
+            }
+            g2.dispose();
+        }
+    }
+
     private static class BookTableModel extends AbstractTableModel {
         private static final String[] COLUMNS = {
-                "ID", "Title", "Author", "Category", "Shelf", "Copies", "Status"
+                "\u2610", "ID", "Title", "Author", "Category", "Shelf", "Copies", "Status"
         };
         private List<Book> rows = new ArrayList<>();
+        private final Set<String> checkedBookIds = new LinkedHashSet<>();
 
-        void setBooks(List<Book> books) {
-            this.rows = new ArrayList<>(books);
+        void setBooks(List<Book> visibleBooks, List<Book> allBooks) {
+            Set<String> validIds = new LinkedHashSet<>();
+            for (Book b : allBooks) {
+                validIds.add(b.getId());
+            }
+            checkedBookIds.retainAll(validIds);
+            this.rows = new ArrayList<>(visibleBooks);
             fireTableDataChanged();
+        }
+
+        void toggleChecked(int row) {
+            if (row < 0 || row >= rows.size()) return;
+            String id = rows.get(row).getId();
+            if (!checkedBookIds.remove(id)) {
+                checkedBookIds.add(id);
+            }
+            fireTableCellUpdated(row, 0);
+        }
+
+        void checkAllVisible() {
+            for (Book b : rows) {
+                checkedBookIds.add(b.getId());
+            }
+            fireTableDataChanged();
+        }
+
+        void uncheckVisible() {
+            for (Book b : rows) {
+                checkedBookIds.remove(b.getId());
+            }
+            fireTableDataChanged();
+        }
+
+        void clearChecked() {
+            checkedBookIds.clear();
+            fireTableDataChanged();
+        }
+
+        boolean areAllVisibleChecked() {
+            if (rows.isEmpty()) return false;
+            for (Book b : rows) {
+                if (!checkedBookIds.contains(b.getId())) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        Set<String> getCheckedBookIds() {
+            return new LinkedHashSet<>(checkedBookIds);
         }
 
         Book getBookAt(int row) {
@@ -272,16 +471,22 @@ public class CatalogPanel extends JPanel {
         }
 
         @Override
+        public Class<?> getColumnClass(int columnIndex) {
+            return columnIndex == 0 ? Boolean.class : String.class;
+        }
+
+        @Override
         public Object getValueAt(int rowIndex, int columnIndex) {
             Book b = rows.get(rowIndex);
             switch (columnIndex) {
-                case 0: return b.getId();
-                case 1: return b.getTitle();
-                case 2: return b.getAuthor();
-                case 3: return b.getCategory();
-                case 4: return b.getShelfLocation();
-                case 5: return b.getAvailableCopies() + " / " + b.getTotalCopies();
-                case 6: return b.getAvailabilityStatus();
+                case 0: return checkedBookIds.contains(b.getId());
+                case 1: return b.getId();
+                case 2: return b.getTitle();
+                case 3: return b.getAuthor();
+                case 4: return b.getCategory();
+                case 5: return b.getShelfLocation();
+                case 6: return b.getAvailableCopies() + " / " + b.getTotalCopies();
+                case 7: return b.getAvailabilityStatus();
                 default: return "";
             }
         }

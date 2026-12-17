@@ -30,7 +30,8 @@ public class StatusPillRenderer extends DefaultTableCellRenderer {
         this.colorMapper = colorMapper;
     }
 
-    public static void styleTable(JTable t, int statusColumn, Function<String, Color> statusColorMapper) {
+    public static void styleTable(
+            JTable t, int titleColumn, int statusColumn, Function<String, Color> statusColorMapper) {
         t.setOpaque(false);
         t.setShowGrid(false);
         t.setIntercellSpacing(new Dimension(0, 6));
@@ -66,8 +67,8 @@ public class StatusPillRenderer extends DefaultTableCellRenderer {
                 JLabel lbl = (JLabel) super.getTableCellRendererComponent(tbl, value, isSelected, hasFocus, row, col);
                 lbl.setOpaque(isSelected);
                 lbl.setBackground(isSelected ? SELECTED_ROW_BG : new Color(0, 0, 0, 0));
-                lbl.setForeground(col == 1 ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY);
-                lbl.setFont(col == 1 ? Theme.fontSemiBold(13.5f) : Theme.fontRegular(13f));
+                lbl.setForeground(col == titleColumn ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY);
+                lbl.setFont(col == titleColumn ? Theme.fontSemiBold(13.5f) : Theme.fontRegular(13f));
                 lbl.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
                 return lbl;
             }
