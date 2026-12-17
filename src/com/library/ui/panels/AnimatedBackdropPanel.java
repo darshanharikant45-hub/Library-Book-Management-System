@@ -3,107 +3,59 @@ package com.library.ui.panels;
 import com.library.ui.theme.Theme;
 
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import java.awt.Color;
-import java.awt.Frame;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RadialGradientPaint;
 import java.awt.RenderingHints;
-import java.awt.Window;
-import java.awt.event.WindowStateListener;
 import java.awt.geom.Point2D;
+import java.awt.image.BufferedImage;
 
 /**
- * Ambient gradient mesh backdrop with softly drifting glowing orbs so frosted
- * glassmorphism panels have depth and luminosity behind them.
+ * Ambient gradient mesh backdrop with glowing orbs rendered once per resize
+ * so frosted glassmorphism panels have depth without triggering repaint flicker.
  */
 public class AnimatedBackdropPanel extends JPanel {
-    private double phase = 0.0;
-    private final Timer animTimer;
-    private Window ancestorWindow;
-    private final WindowStateListener windowStateListener = e -> updateAnimationState();
+    private BufferedImage cachedBackdrop;
 
     public AnimatedBackdropPanel() {
         setOpaque(true);
-        animTimer = new Timer(45, e -> {
-            phase += 0.012;
-            repaint();
-        });
-    }
-
-    @Override
-    public void addNotify() {
-        super.addNotify();
-        ancestorWindow = SwingUtilities.getWindowAncestor(this);
-        if (ancestorWindow != null) {
-            ancestorWindow.addWindowStateListener(windowStateListener);
-        }
-        updateAnimationState();
-    }
-
-    @Override
-    public void removeNotify() {
-        if (ancestorWindow != null) {
-            ancestorWindow.removeWindowStateListener(windowStateListener);
-            ancestorWindow = null;
-        }
-        animTimer.stop();
-        super.removeNotify();
-    }
-
-    private void updateAnimationState() {
-        boolean iconified = ancestorWindow instanceof Frame
-                && (((Frame) ancestorWindow).getExtendedState() & Frame.ICONIFIED) != 0;
-        if (iconified) {
-            animTimer.stop();
-        } else if (!animTimer.isRunning()) {
-            animTimer.start();
-        }
+        setBackground(Theme.BG_TOP_LEFT);
     }
 
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
-        Graphics2D g2 = (Graphics2D) g.create();
-        g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-
         int w = getWidth();
         int h = getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        if (cachedBackdrop == null || cachedBackdrop.getWidth() != w || cachedBackdrop.getHeight() != h) {
+            cachedBackdrop = renderBackdrop(w, h);
+        }
+        g.drawImage(cachedBackdrop, 0, 0, null);
+    }
+
+    private BufferedImage renderBackdrop(int w, int h) {
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g2 = img.createGraphics();
+        g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
         // Deep base gradient
         g2.setPaint(new GradientPaint(0, 0, Theme.BG_TOP_LEFT, w, h, Theme.BG_BOTTOM_RIGHT));
         g2.fillRect(0, 0, w, h);
 
-        // Floating luminous orbs
-        drawOrb(g2,
-                (float) (w * (0.18 + 0.05 * Math.sin(phase))),
-                (float) (h * (0.20 + 0.04 * Math.cos(phase * 0.8))),
-                Math.max(w, h) * 0.38f,
-                Theme.ORB_INDIGO);
-
-        drawOrb(g2,
-                (float) (w * (0.82 + 0.06 * Math.cos(phase * 0.7))),
-                (float) (h * (0.25 + 0.05 * Math.sin(phase * 1.1))),
-                Math.max(w, h) * 0.34f,
-                Theme.ORB_CYAN);
-
-        drawOrb(g2,
-                (float) (w * (0.68 + 0.05 * Math.sin(phase * 0.6))),
-                (float) (h * (0.80 + 0.04 * Math.cos(phase * 0.9))),
-                Math.max(w, h) * 0.36f,
-                Theme.ORB_FUCHSIA);
-
-        drawOrb(g2,
-                (float) (w * (0.24 + 0.04 * Math.cos(phase * 0.5))),
-                (float) (h * (0.78 + 0.05 * Math.sin(phase * 0.7))),
-                Math.max(w, h) * 0.28f,
-                Theme.ORB_EMERALD);
+        // Static luminous orbs
+        drawOrb(g2, w * 0.18f, h * 0.24f, Math.max(w, h) * 0.38f, Theme.ORB_INDIGO);
+        drawOrb(g2, w * 0.85f, h * 0.22f, Math.max(w, h) * 0.34f, Theme.ORB_CYAN);
+        drawOrb(g2, w * 0.70f, h * 0.82f, Math.max(w, h) * 0.36f, Theme.ORB_FUCHSIA);
+        drawOrb(g2, w * 0.22f, h * 0.78f, Math.max(w, h) * 0.28f, Theme.ORB_EMERALD);
 
         g2.dispose();
+        return img;
     }
 
     private void drawOrb(Graphics2D g2, float cx, float cy, float radius, Color centerColor) {

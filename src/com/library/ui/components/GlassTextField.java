@@ -25,6 +25,7 @@ public class GlassTextField extends JTextField {
     public GlassTextField(String placeholder) {
         this.placeholder = placeholder != null ? placeholder : "";
         setOpaque(false);
+        setBackground(new Color(32, 43, 76));
         setForeground(Theme.TEXT_PRIMARY);
         setCaretColor(Theme.ACCENT_PRIMARY);
         setSelectionColor(Theme.withAlpha(Theme.ACCENT_PRIMARY, 110));
@@ -68,8 +69,8 @@ public class GlassTextField extends JTextField {
         int h = getHeight();
         RoundRectangle2D.Float shape = new RoundRectangle2D.Float(1, 1, w - 2, h - 2, cornerRadius, cornerRadius);
 
-        // Translucent input background
-        g2.setColor(focused ? new Color(255, 255, 255, 32) : new Color(255, 255, 255, 20));
+        // Solid dark-glass input background prevents translucent alpha stacking on keystrokes
+        g2.setColor(focused ? new Color(40, 54, 96) : new Color(32, 43, 76));
         g2.fill(shape);
 
         // Leading icon

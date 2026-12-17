@@ -61,16 +61,27 @@ public class StatusPillRenderer extends DefaultTableCellRenderer {
         });
 
         DefaultTableCellRenderer cellRenderer = new DefaultTableCellRenderer() {
+            private boolean rowSelected;
+
             @Override
             public Component getTableCellRendererComponent(
                     JTable tbl, Object value, boolean isSelected, boolean hasFocus, int row, int col) {
                 JLabel lbl = (JLabel) super.getTableCellRendererComponent(tbl, value, isSelected, hasFocus, row, col);
-                lbl.setOpaque(isSelected);
-                lbl.setBackground(isSelected ? SELECTED_ROW_BG : new Color(0, 0, 0, 0));
+                rowSelected = isSelected;
+                lbl.setOpaque(false);
                 lbl.setForeground(col == titleColumn ? Theme.TEXT_PRIMARY : Theme.TEXT_SECONDARY);
                 lbl.setFont(col == titleColumn ? Theme.fontSemiBold(13.5f) : Theme.fontRegular(13f));
                 lbl.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
                 return lbl;
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                if (rowSelected) {
+                    g.setColor(SELECTED_ROW_BG);
+                    g.fillRect(0, 0, getWidth(), getHeight());
+                }
+                super.paintComponent(g);
             }
         };
 
@@ -86,11 +97,17 @@ public class StatusPillRenderer extends DefaultTableCellRenderer {
         String status = value != null ? value.toString() : "";
         Color color = colorMapper.apply(status);
 
-        JPanel wrapper = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 9));
-        wrapper.setOpaque(isSelected);
-        if (isSelected) {
-            wrapper.setBackground(SELECTED_ROW_BG);
-        }
+        JPanel wrapper = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 9)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                if (isSelected) {
+                    g.setColor(SELECTED_ROW_BG);
+                    g.fillRect(0, 0, getWidth(), getHeight());
+                }
+                super.paintComponent(g);
+            }
+        };
+        wrapper.setOpaque(false);
 
         JLabel pill = new JLabel(status) {
             @Override

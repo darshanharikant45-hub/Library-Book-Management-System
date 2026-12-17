@@ -249,6 +249,7 @@ public class CatalogPanel extends JPanel {
     }
 
     public void refresh() {
+        tableModel.retainValidIds(service.getAllBooks());
         applyFilter();
     }
 
@@ -262,7 +263,7 @@ public class CatalogPanel extends JPanel {
         String cat = (String) categoryBox.getSelectedItem();
         String avail = (String) availabilityBox.getSelectedItem();
         List<Book> filtered = service.searchBooks(q, cat, avail);
-        tableModel.setBooks(filtered, service.getAllBooks());
+        tableModel.setBooks(filtered);
         countLabel.setText("Showing " + filtered.size() + " of " + service.getTotalTitles() + " titles");
         updateActionStates();
     }
@@ -311,8 +312,8 @@ public class CatalogPanel extends JPanel {
     private void updateActionStates() {
         int checkedCount = tableModel.getCheckedBookIds().size();
         int selectedRowCount = table.getSelectedRowCount();
-        boolean multiCheckedOrSelected = checkedCount > 1 || selectedRowCount > 1;
-        Optional<Book> single = multiCheckedOrSelected ? Optional.empty() : getSelectedBook();
+        boolean blockSingleActions = checkedCount > 0 || selectedRowCount > 1;
+        Optional<Book> single = blockSingleActions ? Optional.empty() : getSelectedBook();
 
         editBtn.setEnabled(single.isPresent());
         issueBtn.setEnabled(single.isPresent() && single.get().isAvailable());
@@ -340,11 +341,12 @@ public class CatalogPanel extends JPanel {
     private static class CheckBoxRenderer extends JLabel implements TableCellRenderer {
         private final java.util.function.BooleanSupplier headerChecked;
         private boolean checked;
+        private boolean rowSelected;
 
         CheckBoxRenderer(java.util.function.BooleanSupplier headerChecked) {
             this.headerChecked = headerChecked;
             setHorizontalAlignment(SwingConstants.CENTER);
-            setOpaque(true);
+            setOpaque(false);
         }
 
         @Override
@@ -352,16 +354,20 @@ public class CatalogPanel extends JPanel {
                 JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
             if (row < 0) {
                 checked = headerChecked.getAsBoolean();
-                setBackground(new Color(0, 0, 0, 0));
+                rowSelected = false;
                 return this;
             }
             checked = Boolean.TRUE.equals(value);
-            setBackground(isSelected ? new Color(56, 189, 248, 52) : new Color(0, 0, 0, 0));
+            rowSelected = isSelected;
             return this;
         }
 
         @Override
         protected void paintComponent(Graphics g) {
+            if (rowSelected) {
+                g.setColor(new Color(56, 189, 248, 52));
+                g.fillRect(0, 0, getWidth(), getHeight());
+            }
             super.paintComponent(g);
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -399,14 +405,17 @@ public class CatalogPanel extends JPanel {
         private List<Book> rows = new ArrayList<>();
         private final Set<String> checkedBookIds = new LinkedHashSet<>();
 
-        void setBooks(List<Book> visibleBooks, List<Book> allBooks) {
+        void setBooks(List<Book> visibleBooks) {
+            this.rows = new ArrayList<>(visibleBooks);
+            fireTableDataChanged();
+        }
+
+        void retainValidIds(List<Book> allBooks) {
             Set<String> validIds = new LinkedHashSet<>();
             for (Book b : allBooks) {
                 validIds.add(b.getId());
             }
             checkedBookIds.retainAll(validIds);
-            this.rows = new ArrayList<>(visibleBooks);
-            fireTableDataChanged();
         }
 
         void toggleChecked(int row) {
