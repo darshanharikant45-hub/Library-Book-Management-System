@@ -3,6 +3,7 @@
 out/
 data/
 sources.txt
+test/
 
 # Log file
 *.log
@@ -29,3 +30,4 @@ replay_pid*
 # Agent workflows
 .agents
 graphify-out
+test
