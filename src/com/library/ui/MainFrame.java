@@ -340,9 +340,23 @@ public class MainFrame extends JFrame {
         if (books == null || books.isEmpty()) {
             return;
         }
-        String prompt = books.size() == 1
-                ? "Delete \"" + books.get(0).getTitle() + "\" (" + books.get(0).getId() + ") from the catalog?"
-                : "Delete " + books.size() + " selected books from the catalog?";
+        List<String> ids = new ArrayList<>(books.size());
+        for (Book book : books) {
+            ids.add(book.getId());
+        }
+        int activeLoans = service.countActiveLoansForBooks(ids);
+        String prompt;
+        if (activeLoans > 0) {
+            prompt = books.size() == 1
+                    ? "\"" + books.get(0).getTitle() + "\" currently has " + activeLoans
+                            + " active loan(s).\nDelete it anyway and clear its active loan(s)?"
+                    : books.size() + " selected books include " + activeLoans
+                            + " active loan(s).\nDelete them anyway and clear those active loan(s)?";
+        } else {
+            prompt = books.size() == 1
+                    ? "Delete \"" + books.get(0).getTitle() + "\" (" + books.get(0).getId() + ") from the catalog?"
+                    : "Delete " + books.size() + " selected books from the catalog?";
+        }
         int choice = JOptionPane.showConfirmDialog(
                 this,
                 prompt,
@@ -353,11 +367,7 @@ public class MainFrame extends JFrame {
             return;
         }
         try {
-            List<String> ids = new ArrayList<>(books.size());
-            for (Book book : books) {
-                ids.add(book.getId());
-            }
-            int removed = service.deleteBooks(ids);
+            int removed = service.deleteBooks(ids, true);
             catalogPanel.clearCheckedSelection();
             refreshAll();
             String msg = removed == 1

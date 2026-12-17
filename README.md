@@ -21,7 +21,7 @@ A **100% pure Java** (Swing + Java2D, zero external dependencies) Library Book M
   - Issue available books to borrowers with custom loan duration.
   - Track due dates, overdue day counts, and process one-click returns.
 - **Local Persistence**
-  - Automatically saves catalog and loan records under `data/books.db` and `data/loans.db` (pre-seeded with sample books on first run; loans start empty until real issues are logged).
+  - Automatically saves catalog and loan records under `data/books.db` and `data/loans.db` (starts empty until real books and issues are added).
 
 ## Requirements
 

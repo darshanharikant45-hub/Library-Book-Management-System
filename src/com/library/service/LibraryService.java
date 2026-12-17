@@ -177,7 +177,28 @@ public class LibraryService {
         deleteBooks(Collections.singletonList(bookId));
     }
 
+    public synchronized int countActiveLoansForBooks(List<String> bookIds) {
+        if (bookIds == null || bookIds.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (LoanRecord loan : loans) {
+            if (loan.getReturnDate() != null) continue;
+            for (String id : bookIds) {
+                if (id != null && loan.getBookId().equalsIgnoreCase(id)) {
+                    count++;
+                    break;
+                }
+            }
+        }
+        return count;
+    }
+
     public synchronized int deleteBooks(List<String> bookIds) {
+        return deleteBooks(bookIds, false);
+    }
+
+    public synchronized int deleteBooks(List<String> bookIds, boolean forceClearActiveLoans) {
         if (bookIds == null || bookIds.isEmpty()) {
             return 0;
         }
@@ -189,13 +210,25 @@ public class LibraryService {
                 targets.add(book);
             }
         }
-        for (Book book : targets) {
-            for (LoanRecord loan : loans) {
-                if (loan.getBookId().equalsIgnoreCase(book.getId()) && loan.getReturnDate() == null) {
-                    throw new IllegalStateException(
-                            "Cannot delete \"" + book.getTitle() + "\" while copies are still borrowed.");
+        if (!forceClearActiveLoans) {
+            for (Book book : targets) {
+                for (LoanRecord loan : loans) {
+                    if (loan.getBookId().equalsIgnoreCase(book.getId()) && loan.getReturnDate() == null) {
+                        throw new IllegalStateException(
+                                "Cannot delete \"" + book.getTitle() + "\" while copies are still borrowed.");
+                    }
                 }
             }
+        } else {
+            loans.removeIf(loan -> {
+                if (loan.getReturnDate() != null) return false;
+                for (Book book : targets) {
+                    if (loan.getBookId().equalsIgnoreCase(book.getId())) {
+                        return true;
+                    }
+                }
+                return false;
+            });
         }
         books.removeAll(targets);
         saveData();
@@ -300,7 +333,10 @@ public class LibraryService {
         boolean hasLoans = Files.exists(loansFile);
 
         if (!hasBooks && !hasLoans) {
-            seedSampleData();
+            books.clear();
+            loans.clear();
+            nextBookNumber = 1001;
+            nextLoanNumber = 5001;
             saveData();
             return;
         }
@@ -479,28 +515,6 @@ public class LibraryService {
             }
         }
         return 0;
-    }
-
-    private void seedSampleData() {
-        books.clear();
-        loans.clear();
-        LocalDate today = LocalDate.now();
-
-        books.add(new Book("LIB-1001", "978-0134685991", "Effective Java", "Joshua Bloch", "Technology", 2018, 5, 5, "A-101", today.minusDays(45)));
-        books.add(new Book("LIB-1002", "978-0132350884", "Clean Code", "Robert C. Martin", "Technology", 2008, 4, 4, "A-104", today.minusDays(40)));
-        books.add(new Book("LIB-1003", "978-0262033848", "Introduction to Algorithms", "Thomas H. Cormen", "Technology", 2009, 3, 3, "A-110", today.minusDays(38)));
-        books.add(new Book("LIB-1004", "978-0385537858", "A Brief History of Time", "Stephen Hawking", "Science", 1988, 4, 4, "B-202", today.minusDays(30)));
-        books.add(new Book("LIB-1005", "978-0062316097", "Sapiens: A Brief History of Humankind", "Yuval Noah Harari", "History", 2014, 6, 6, "C-115", today.minusDays(25)));
-        books.add(new Book("LIB-1006", "978-0441172719", "Dune", "Frank Herbert", "Fiction", 1965, 3, 3, "D-301", today.minusDays(20)));
-        books.add(new Book("LIB-1007", "978-0465050659", "The Design of Everyday Things", "Don Norman", "Design", 2013, 3, 3, "E-108", today.minusDays(18)));
-        books.add(new Book("LIB-1008", "978-0812968255", "Meditations", "Marcus Aurelius", "Philosophy", 2002, 2, 2, "F-405", today.minusDays(15)));
-        books.add(new Book("LIB-1009", "978-0399590504", "Educated", "Tara Westover", "Biography", 2018, 2, 2, "C-204", today.minusDays(12)));
-        books.add(new Book("LIB-1010", "978-0141439518", "Pride and Prejudice", "Jane Austen", "Literature", 1813, 4, 4, "D-112", today.minusDays(10)));
-        books.add(new Book("LIB-1011", "978-0345539434", "Cosmos", "Carl Sagan", "Science", 1980, 2, 2, "B-209", today.minusDays(7)));
-        books.add(new Book("LIB-1012", "978-0596007126", "Head First Design Patterns", "Eric Freeman", "Technology", 2004, 3, 3, "A-118", today.minusDays(5)));
-
-        nextBookNumber = 1013;
-        nextLoanNumber = 5001;
     }
 
     private static String escape(String s) {

@@ -328,11 +328,17 @@ public class DashboardPanel extends JPanel {
         @Override
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
-            if (data == null || data.isEmpty()) return;
-
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+            if (data == null || data.isEmpty()) {
+                g2.setFont(Theme.fontRegular(13f));
+                g2.setColor(Theme.TEXT_MUTED);
+                g2.drawString("No books in catalog yet.", 0, 20);
+                g2.dispose();
+                return;
+            }
 
             int max = 1;
             for (int v : data.values()) {
